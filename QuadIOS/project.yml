@@ -20,13 +20,13 @@ targets:
       - path: Auth
       - path: Views
       - path: Resources
-    info:
-      path: Info.plist
     dependencies:
       - package: QuadSwift
         product: QuadCore
     settings:
       base:
+        INFOPLIST_FILE: Info.plist
+        GENERATE_INFOPLIST_FILE: "NO"
         PRODUCT_NAME: Quad
         PRODUCT_BUNDLE_IDENTIFIER: com.quad.player.ios
         SWIFT_VERSION: "6.0"

@@ -78,6 +78,8 @@ jobs:
           rm -rf Payload Quad.ipa
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/Quad.app Payload/
+          plutil -p Payload/Quad.app/Info.plist
+          plutil -p Payload/Quad.app/Info.plist | grep -q '"audio"'
           zip -qry Quad.ipa Payload
           ls -lh Quad.ipa
 
