@@ -13,19 +13,49 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Select latest Xcode 26
-        run: |
-          XCODE_APP=$(ls -d /Applications/Xcode_26*.app /Applications/Xcode.app 2>/dev/null | head -n 1)
-          echo "Using Xcode: $XCODE_APP"
-          sudo xcode-select -s "$XCODE_APP/Contents/Developer"
-          xcodebuild -version
-
       - name: Install XcodeGen
         run: brew install xcodegen
 
       - name: Generate Xcode project
         working-directory: QuadIOS
         run: xcodegen generate
+
+      - name: Select Xcode 26 with iOS platform
+        working-directory: QuadIOS
+        run: |
+          echo "Installed Xcodes:"
+          ls -ld /Applications/Xcode*.app || true
+          echo "Default Xcode:"
+          xcode-select -p
+          xcodebuild -version
+
+          has_ios_dest() {
+            xcodebuild -project Quad.xcodeproj -scheme Quad -showdestinations 2>&1 \
+              | grep "platform:iOS" | grep "Any iOS Device" | grep -v "error:"
+          }
+
+          if has_ios_dest; then
+            echo "Default Xcode already has iOS platform."
+          else
+            FOUND=""
+            for app in $(ls -d /Applications/Xcode_26*.app /Applications/Xcode.app 2>/dev/null | sort -V -r); do
+              echo "Checking $app..."
+              sudo xcode-select -s "$app/Contents/Developer"
+              if has_ios_dest; then
+                FOUND="$app"
+                echo "Selected Xcode with iOS platform: $FOUND"
+                break
+              fi
+            done
+            if [ -z "$FOUND" ]; then
+              echo "No preinstalled iOS platform found; selecting latest Xcode 26 and downloading iOS platform..."
+              LATEST=$(ls -d /Applications/Xcode_26*.app /Applications/Xcode.app 2>/dev/null | sort -V -r | head -n 1)
+              sudo xcode-select -s "$LATEST/Contents/Developer"
+              xcodebuild -downloadPlatform iOS
+            fi
+          fi
+          xcodebuild -version
+          xcodebuild -showsdks
 
       - name: Build unsigned Quad.app (iOS 26)
         working-directory: QuadIOS
