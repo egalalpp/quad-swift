@@ -1,0 +1,8 @@
+.DS_Store
+.build/
+.swiftpm/
+dist/
+QuadIOS/build/
+QuadIOS/Payload/
+QuadIOS/*.ipa
+QuadIOS/Quad.xcodeproj/

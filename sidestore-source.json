@@ -1,0 +1,31 @@
+{
+  "name": "Quad Music",
+  "identifier": "com.quad.player.source",
+  "subtitle": "Вся музыка в одном нативном плеере с Liquid Glass",
+  "apps": [
+    {
+      "name": "Quad",
+      "bundleIdentifier": "com.quad.player.ios",
+      "developerName": "Quad",
+      "subtitle": "Яндекс Музыка и SoundCloud в одном плеере (iOS 26 Liquid Glass)",
+      "localizedDescription": "Нативный SwiftUI-клиент Quad с дизайном iOS 26 Liquid Glass: стена обложек, Моя волна, единый поиск, синхронизированные тексты, оффлайн MP3 и фоновое воспроизведение.",
+      "iconURL": "https://raw.githubusercontent.com/egalalpp/quad-swift/main/QuadIOS/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+      "tintColor": "FFFFFF",
+      "category": "entertainment",
+      "versions": [
+        {
+          "version": "0.4.0",
+          "date": "2026-11-30",
+          "localizedDescription": "Первый нативный релиз Quad для iOS 26 Liquid Glass.",
+          "downloadURL": "https://github.com/egalalpp/quad-swift/releases/download/v0.4.0/Quad.ipa",
+          "size": 7000000,
+          "minOSVersion": "26.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {}
+      }
+    }
+  ]
+}
