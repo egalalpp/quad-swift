@@ -22,7 +22,7 @@ echo "🛠 Генерирую Quad.xcodeproj..."
 echo "🔨 Собираю неподписанный Quad.app (Release, iOS 26 Liquid Glass)..."
 xcodebuild \
   -project "$IOS_DIR/Quad.xcodeproj" \
-  -scheme Quad \
+  -scheme QuadIOS \
   -configuration Release \
   -sdk iphoneos \
   -destination "generic/platform=iOS" \

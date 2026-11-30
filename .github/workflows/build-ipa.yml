@@ -30,7 +30,7 @@ jobs:
           xcodebuild -version
 
           has_ios_dest() {
-            xcodebuild -project Quad.xcodeproj -scheme Quad -showdestinations 2>&1 \
+            xcodebuild -project Quad.xcodeproj -scheme QuadIOS -showdestinations 2>&1 \
               | grep "platform:iOS" | grep "Any iOS Device" | grep -v "error:"
           }
 
@@ -62,7 +62,7 @@ jobs:
         run: |
           xcodebuild \
             -project Quad.xcodeproj \
-            -scheme Quad \
+            -scheme QuadIOS \
             -configuration Release \
             -sdk iphoneos \
             -destination "generic/platform=iOS" \

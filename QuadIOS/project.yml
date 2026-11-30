@@ -10,7 +10,7 @@ packages:
     path: ..
 
 targets:
-  Quad:
+  QuadIOS:
     type: application
     platform: iOS
     deploymentTarget: "26.0"
@@ -40,3 +40,13 @@ targets:
         SUPPORTS_MACCATALYST: "NO"
         MARKETING_VERSION: "0.4.0"
         CURRENT_PROJECT_VERSION: "1"
+
+schemes:
+  QuadIOS:
+    build:
+      targets:
+        QuadIOS: all
+    run:
+      config: Debug
+    archive:
+      config: Release
