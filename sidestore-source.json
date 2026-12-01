@@ -15,10 +15,10 @@
       "versions": [
         {
           "version": "0.4.0",
-          "date": "2026-11-30",
+          "date": "2026-12-01",
           "localizedDescription": "Первый нативный релиз Quad для iOS 26 Liquid Glass.",
           "downloadURL": "https://github.com/egalalpp/quad-swift/releases/download/v0.4.0/Quad.ipa",
-          "size": 7000000,
+          "size": 1619923,
           "minOSVersion": "26.0"
         }
       ],
