@@ -38,8 +38,8 @@ targets:
         CODE_SIGN_IDENTITY: ""
         ENABLE_BITCODE: "NO"
         SUPPORTS_MACCATALYST: "NO"
-        MARKETING_VERSION: "0.4.0"
-        CURRENT_PROJECT_VERSION: "1"
+        MARKETING_VERSION: "0.5.0"
+        CURRENT_PROJECT_VERSION: "2"
 
 schemes:
   QuadIOS:

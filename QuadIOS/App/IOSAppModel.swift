@@ -3,10 +3,10 @@ import Observation
 import QuadCore
 import SwiftUI
 import UIKit
+import WebKit
 
 public enum IOSTab: Hashable, Identifiable {
     case home
-    case wave
     case library
     case settings
     case search
@@ -172,6 +172,7 @@ public final class IOSAppModel {
     public var searchPath: [IOSEntityRoute] = []
     public var authProviderSheet: MusicProviderID? = nil
     public var showNowPlayingSheet: Bool = false
+    public var showWaveSettingsSheet: Bool = false
     public var playlistSheetTrack: Track? = nil
     public var toast: QuadToast? = nil
 
@@ -408,7 +409,20 @@ public final class IOSAppModel {
         likedKeys = likes
         downloadedKeys = Set(downloaded.map(\.key))
         dislikedTracks = dislikes
-        homeWallTracks = wall.shuffled()
+
+        if connected.isEmpty {
+            homeWallTracks = []
+        } else if homeWallTracks.isEmpty || wall.count > homeWallTracks.count {
+            let shuffled = wall.shuffled()
+            homeWallTracks = shuffled
+            // Прогреваем кэш обложек для Главной в фоне
+            let urls = shuffled.prefix(40).compactMap { $0.coverMedium ?? $0.cover }
+            Task.detached(priority: .utility) {
+                for url in urls {
+                    _ = await QuadImageCache.shared.load(url: url)
+                }
+            }
+        }
 
         if !connected.isEmpty {
             waveGenres = await waveService.topGenres(connected: connected, source: waveSource)
@@ -421,6 +435,7 @@ public final class IOSAppModel {
         do {
             try await yandex.saveToken(token)
             await waveService.forgetTaste()
+            homeWallTracks = []
             await refreshStatuses()
             await refreshLibraryAndHome()
             showToast("Яндекс Музыка подключена")
@@ -433,6 +448,7 @@ public final class IOSAppModel {
         do {
             try await soundcloud.saveCredentials(credentials)
             await waveService.forgetTaste()
+            homeWallTracks = []
             await refreshStatuses()
             await refreshLibraryAndHome()
             showToast("SoundCloud подключён")
@@ -444,10 +460,21 @@ public final class IOSAppModel {
     public func disconnect(providerId: MusicProviderID) async {
         if let prov = provider(for: providerId) {
             await prov.logout()
+            await clearWebCookies(for: providerId)
             await waveService.forgetTaste()
+            homeWallTracks = []
             await refreshStatuses()
             await refreshLibraryAndHome()
             showToast("\(providerId.displayName) отключён")
+        }
+    }
+
+    private func clearWebCookies(for providerId: MusicProviderID) async {
+        let store = WKWebsiteDataStore.default().httpCookieStore
+        let all = await store.allCookies()
+        let match: String = (providerId == .yandex) ? "yandex" : "soundcloud"
+        for cookie in all where cookie.domain.lowercased().contains(match) {
+            await store.deleteCookie(cookie)
         }
     }
 

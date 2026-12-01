@@ -255,12 +255,12 @@ struct IOSEntityDestinationView: View {
 
             ScrollView {
                 VStack(spacing: 22) {
-                    // Шапка с 4 рамками QuadCoverFrame
+                    // Чистая обложка без лишних рамок/линий вокруг
                     VStack(spacing: 14) {
                         let coverSide: CGFloat = 216
-                        let radius: CGFloat = isArtist ? coverSide / 2 : CGFloat(14 * model.roundness)
+                        let radius: CGFloat = isArtist ? coverSide / 2 : CGFloat(16 * model.roundness)
 
-                        QuadCoverFrame(size: coverSide) {
+                        Group {
                             if let coverURL {
                                 TrackArtworkView(url: coverURL, size: coverSide, cornerRadius: radius)
                             } else if mosaicCovers.count == 4 {
@@ -287,6 +287,7 @@ struct IOSEntityDestinationView: View {
                                 .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
                             }
                         }
+                        .shadow(color: .black.opacity(0.45), radius: 24, y: 12)
                         .padding(.top, 16)
 
                         VStack(spacing: 4) {

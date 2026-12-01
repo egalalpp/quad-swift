@@ -121,27 +121,6 @@ struct IOSSettingsView: View {
                                 }
                             }
 
-                            Text("Живой фон волны")
-                                .font(.system(size: 14))
-                                .foregroundStyle(QuadPalette.text)
-
-                            GlassEffectContainer(spacing: 6) {
-                                HStack(spacing: 6) {
-                                    ForEach(QuadWaveFX.allCases) { fx in
-                                        QuadGlassPillButton(
-                                            active: model.waveFX == fx,
-                                            accent: model.activeAccentColor,
-                                            height: 32,
-                                            horizontalPadding: 13
-                                        ) {
-                                            withAnimation(.snappy) { model.waveFX = fx }
-                                        } label: {
-                                            Text(fx.rawValue)
-                                        }
-                                    }
-                                }
-                            }
-
                             VStack(alignment: .leading, spacing: 4) {
                                 Text("Скругление обложек").font(.system(size: 13)).foregroundStyle(QuadPalette.muted)
                                 Slider(value: $bindableModel.roundness, in: 0...1.4).tint(model.activeAccentColor)
@@ -237,7 +216,7 @@ struct IOSSettingsView: View {
                     // 6. О приложении
                     VStack(alignment: .leading, spacing: 4) {
                         sectionHeader("О приложении")
-                        Text("Quad Swift iOS 0.4.0 · iOS 26 Liquid Glass · SideStore Edition")
+                        Text("Quad Swift iOS 0.5.0 · iOS 26 Liquid Glass · SideStore Edition")
                             .font(.system(size: 12))
                             .foregroundStyle(QuadPalette.muted)
                     }

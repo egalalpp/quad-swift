@@ -1,5 +1,6 @@
 import QuadCore
 import SwiftUI
+import UIKit
 
 @main
 struct QuadIOSApp: App {
@@ -18,7 +19,7 @@ struct QuadIOSApp: App {
     }
 }
 
-/// Главная оболочка iPhone на нативном iOS 26 Liquid Glass TabView с плавающим мини-плеером.
+/// Главная оболочка iPhone на нативном iOS 26 Liquid Glass TabView с плавающим свайпаемым мини-плеером.
 struct QuadIOSRootView: View {
     @Environment(IOSAppModel.self) private var model
 
@@ -29,10 +30,6 @@ struct QuadIOSRootView: View {
             TabView(selection: $bindableModel.selectedTab) {
                 Tab("Главная", systemImage: "square.dashed", value: IOSTab.home) {
                     IOSHomeView()
-                }
-
-                Tab("Волна", systemImage: "waveform", value: IOSTab.wave) {
-                    IOSWaveView()
                 }
 
                 Tab("Медиатека", systemImage: "books.vertical", value: IOSTab.library) {
@@ -69,10 +66,8 @@ struct QuadIOSRootView: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
-                .background(Color(white: 0.12, opacity: 0.88), in: Capsule())
-                .overlay(Capsule().strokeBorder(Color.white.opacity(0.16), lineWidth: 0.75))
                 .glassEffect(.regular, in: Capsule())
-                .shadow(color: .black.opacity(0.5), radius: 18, y: 6)
+                .shadow(color: .black.opacity(0.45), radius: 18, y: 6)
                 .padding(.top, 12)
                 .transition(.move(edge: .top).combined(with: .opacity))
             }
@@ -90,6 +85,10 @@ struct QuadIOSRootView: View {
         }
         .sheet(isPresented: $bindableModel.showNowPlayingSheet) {
             IOSNowPlayingSheet()
+                .environment(model)
+        }
+        .sheet(isPresented: $bindableModel.showWaveSettingsSheet) {
+            IOSWaveSettingsSheet()
                 .environment(model)
         }
         .sheet(item: $bindableModel.playlistSheetTrack) { track in
@@ -118,33 +117,40 @@ private struct QuadMiniPlayerAccessoryModifier: ViewModifier {
     }
 }
 
-/// Плавающий мини-плеер iOS 26 Liquid Glass (автоматически адаптируется под .expanded и .inline при скролле!).
+/// Плавающий мини-плеер iOS 26 Liquid Glass:
+/// - Тап открывает карточку трека
+/// - Свайп влево/вправо переключает трек (влево — следующий, вправо — предыдущий/следующий)
+/// - Долгое нажатие открывает быстрое меню: Следующий трек / В избранное / Запустить волну.
 private struct QuadMiniPlayerAccessory: View {
     @Environment(IOSAppModel.self) private var model
     @Environment(\.tabViewBottomAccessoryPlacement) private var placement
+    @State private var swipeOffset: CGFloat = 0
 
     var body: some View {
         if let track = model.currentTrack {
             HStack(spacing: 10) {
-                TrackArtworkView(
-                    url: track.cover,
-                    size: placement == .inline ? 28 : 38,
-                    cornerRadius: placement == .inline ? 6 : 8
-                )
+                HStack(spacing: 10) {
+                    TrackArtworkView(
+                        url: track.cover,
+                        size: placement == .inline ? 28 : 38,
+                        cornerRadius: placement == .inline ? 6 : 8
+                    )
 
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(track.title)
-                        .font(.system(size: placement == .inline ? 13 : 14, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                    if placement != .inline {
-                        Text(track.artists)
-                            .font(.system(size: 12))
-                            .foregroundStyle(QuadPalette.muted)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(track.title)
+                            .font(.system(size: placement == .inline ? 13 : 14, weight: .semibold))
+                            .foregroundStyle(.white)
                             .lineLimit(1)
+                        if placement != .inline {
+                            Text(track.artists)
+                                .font(.system(size: 12))
+                                .foregroundStyle(QuadPalette.muted)
+                                .lineLimit(1)
+                        }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .offset(x: swipeOffset)
 
                 Button {
                     model.player.togglePlayPause()
@@ -178,6 +184,47 @@ private struct QuadMiniPlayerAccessory: View {
             .contentShape(Rectangle())
             .onTapGesture {
                 model.showNowPlayingSheet = true
+            }
+            .gesture(
+                DragGesture(minimumDistance: 18)
+                    .onChanged { value in
+                        guard abs(value.translation.width) > abs(value.translation.height) else { return }
+                        swipeOffset = max(-56, min(56, value.translation.width * 0.45))
+                    }
+                    .onEnded { value in
+                        let dx = value.translation.width
+                        let predicted = value.predictedEndTranslation.width
+                        let isHorizontal = abs(dx) > abs(value.translation.height)
+
+                        if isHorizontal && (dx < -38 || predicted < -75) {
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            model.nextTrack()
+                        } else if isHorizontal && (dx > 38 || predicted > 75) {
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            model.previousTrack()
+                        }
+
+                        withAnimation(.spring(response: 0.34, dampingFraction: 0.78)) {
+                            swipeOffset = 0
+                        }
+                    }
+            )
+            .contextMenu {
+                Button("Следующий трек", systemImage: "forward.fill") {
+                    model.nextTrack()
+                }
+                .disabled(!model.hasNextTrack)
+
+                Button(
+                    model.isLiked(track) ? "Убрать из избранного" : "В избранное",
+                    systemImage: model.isLiked(track) ? "heart.slash" : "heart"
+                ) {
+                    Task { await model.toggleLike(track) }
+                }
+
+                Button("Запустить волну", systemImage: "waveform") {
+                    Task { await model.startWave(from: track) }
+                }
             }
         }
     }

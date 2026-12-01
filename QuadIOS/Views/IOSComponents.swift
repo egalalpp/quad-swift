@@ -1,5 +1,6 @@
 import QuadCore
 import SwiftUI
+import UIKit
 
 public func formatDuration(_ seconds: TimeInterval) -> String {
     guard seconds.isFinite && seconds >= 0 else { return "0:00" }
@@ -8,13 +9,101 @@ public func formatDuration(_ seconds: TimeInterval) -> String {
 }
 
 public enum QuadPalette {
-    static let text = Color(red: 232 / 255, green: 232 / 255, blue: 232 / 255)
-    static let muted = Color(red: 130 / 255, green: 130 / 255, blue: 130 / 255)
-    static let line = Color.white.opacity(0.16)
+    static let text = Color(red: 235 / 255, green: 235 / 255, blue: 238 / 255)
+    static let muted = Color(red: 142 / 255, green: 142 / 255, blue: 147 / 255)
     static let hover = Color.white.opacity(0.07)
 }
 
-// MARK: - Настоящие iOS 26 Liquid Glass кнопки
+// MARK: - Кэш обложек с дедупликацией и ретраями (обложки больше не пропадают!)
+
+final class QuadImageCache: @unchecked Sendable {
+    static let shared = QuadImageCache()
+
+    private let memory = NSCache<NSURL, UIImage>()
+    private let loader: ImageLoaderActor
+
+    private init() {
+        memory.countLimit = 450
+        memory.totalCostLimit = 140 * 1024 * 1024
+
+        let config = URLSessionConfiguration.default
+        config.urlCache = URLCache(
+            memoryCapacity: 40 * 1024 * 1024,
+            diskCapacity: 180 * 1024 * 1024,
+            diskPath: "quad-image-cache"
+        )
+        config.requestCachePolicy = .returnCacheDataElseLoad
+        config.httpMaximumConnectionsPerHost = 8
+        config.timeoutIntervalForRequest = 15
+        config.timeoutIntervalForResource = 30
+        self.loader = ImageLoaderActor(session: URLSession(configuration: config))
+    }
+
+    func cachedImage(for url: URL) -> UIImage? {
+        memory.object(forKey: url as NSURL)
+    }
+
+    func load(url: URL) async -> UIImage? {
+        if let hit = cachedImage(for: url) {
+            return hit
+        }
+        if let image = await loader.load(url: url) {
+            let cost = Int(image.size.width * image.size.height * image.scale * image.scale * 4)
+            memory.setObject(image, forKey: url as NSURL, cost: max(cost, 1))
+            return image
+        }
+        return nil
+    }
+}
+
+private actor ImageLoaderActor {
+    private let session: URLSession
+    private var inFlight: [URL: Task<UIImage?, Never>] = [:]
+
+    init(session: URLSession) {
+        self.session = session
+    }
+
+    func load(url: URL) async -> UIImage? {
+        if let existing = inFlight[url] {
+            return await existing.value
+        }
+
+        let task = Task<UIImage?, Never>(priority: .utility) { [session] in
+            for attempt in 0..<3 {
+                if Task.isCancelled { return nil }
+                var req = URLRequest(url: url, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 15)
+                req.setValue("image/webp,image/png,image/jpeg,*/*;q=0.8", forHTTPHeaderField: "Accept")
+                do {
+                    let (data, response) = try await session.data(for: req)
+                    if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+                        if attempt < 2 {
+                            try? await Task.sleep(nanoseconds: UInt64(350_000_000 * (attempt + 1)))
+                            continue
+                        }
+                        return nil
+                    }
+                    if let image = UIImage(data: data) {
+                        return image
+                    }
+                } catch {
+                    if attempt < 2 {
+                        try? await Task.sleep(nanoseconds: UInt64(400_000_000 * (attempt + 1)))
+                        continue
+                    }
+                }
+            }
+            return nil
+        }
+
+        inFlight[url] = task
+        let result = await task.value
+        inFlight.removeValue(forKey: url)
+        return result
+    }
+}
+
+// MARK: - Настоящие чистые iOS 26 Liquid Glass кнопки
 
 struct QuadPrimaryPillButton<Label: View>: View {
     let accent: Color
@@ -27,11 +116,11 @@ struct QuadPrimaryPillButton<Label: View>: View {
     var body: some View {
         Button(action: action) {
             label()
-                .font(.system(size: 14, weight: .semibold))
+                .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(Color.black)
                 .padding(.horizontal, horizontalPadding)
                 .frame(height: height)
-                .background(accent.opacity(0.94), in: Capsule())
+                .background(accent.opacity(0.95), in: Capsule())
                 .glassEffect(.clear.interactive(), in: Capsule())
         }
         .buttonStyle(.plain)
@@ -52,19 +141,14 @@ struct QuadGlassPillButton<Label: View>: View {
     var body: some View {
         Button(action: action) {
             label()
-                .font(.system(size: height <= 34 ? 13 : 14, weight: active ? .semibold : .regular))
-                .foregroundStyle(active ? accent : Color.white.opacity(0.9))
+                .font(.system(size: height <= 34 ? 13 : 15, weight: active ? .semibold : .medium))
+                .foregroundStyle(active ? accent : Color.white.opacity(0.92))
                 .padding(.horizontal, horizontalPadding)
                 .frame(height: height)
-                .background(
-                    Capsule()
-                        .fill(active ? accent.opacity(0.18) : Color.white.opacity(0.08))
+                .glassEffect(
+                    active ? .regular.tint(accent.opacity(0.24)).interactive() : .regular.interactive(),
+                    in: Capsule()
                 )
-                .overlay(
-                    Capsule()
-                        .strokeBorder(active ? accent.opacity(0.45) : Color.white.opacity(0.16), lineWidth: 0.75)
-                )
-                .glassEffect(.regular.interactive(), in: Capsule())
         }
         .buttonStyle(.plain)
         .disabled(disabled)
@@ -74,6 +158,8 @@ struct QuadGlassPillButton<Label: View>: View {
 
 struct QuadGlassCircleButton<Label: View>: View {
     var size: CGFloat = 44
+    var active: Bool = false
+    var accent: Color = .white
     var disabled: Bool = false
     let action: () -> Void
     @ViewBuilder let label: () -> Label
@@ -81,112 +167,62 @@ struct QuadGlassCircleButton<Label: View>: View {
     var body: some View {
         Button(action: action) {
             label()
-                .foregroundStyle(disabled ? QuadPalette.muted : .white)
+                .foregroundStyle(disabled ? QuadPalette.muted : (active ? accent : .white))
                 .frame(width: size, height: size)
-                .background(Circle().fill(Color.white.opacity(0.08)))
-                .overlay(Circle().strokeBorder(Color.white.opacity(0.18), lineWidth: 0.85))
-                .glassEffect(.regular.interactive(), in: Circle())
+                .glassEffect(
+                    active ? .regular.tint(accent.opacity(0.24)).interactive() : .regular.interactive(),
+                    in: Circle()
+                )
         }
         .buttonStyle(.plain)
         .disabled(disabled)
+        .opacity(disabled ? 0.42 : 1)
     }
 }
 
-// MARK: - Фирменные линии, рамки и свечение Quad
-
-struct QuadHairline: View {
-    enum Axis { case horizontal, vertical }
-    let axis: Axis
-    var color: Color = QuadPalette.line
-
-    var body: some View {
-        Rectangle()
-            .fill(color)
-            .frame(
-                width: axis == .vertical ? 1 : nil,
-                height: axis == .horizontal ? 1 : nil
-            )
-            .mask(
-                LinearGradient(
-                    stops: [
-                        .init(color: .clear, location: 0.0),
-                        .init(color: .black, location: 0.16),
-                        .init(color: .black, location: 0.84),
-                        .init(color: .clear, location: 1.0)
-                    ],
-                    startPoint: axis == .horizontal ? .leading : .top,
-                    endPoint: axis == .horizontal ? .trailing : .bottom
-                )
-            )
-    }
-}
-
-struct QuadCoverFrame<Content: View>: View {
-    let size: CGFloat
-    @ViewBuilder let content: () -> Content
-
-    var body: some View {
-        ZStack {
-            content()
-                .frame(width: size, height: size)
-
-            VStack {
-                QuadHairline(axis: .horizontal, color: Color.white.opacity(0.28))
-                    .padding(.horizontal, size * 0.12)
-                    .offset(y: -12)
-                Spacer()
-                QuadHairline(axis: .horizontal, color: Color.white.opacity(0.28))
-                    .padding(.horizontal, size * 0.12)
-                    .offset(y: 12)
-            }
-            .frame(width: size, height: size)
-            .allowsHitTesting(false)
-
-            HStack {
-                QuadHairline(axis: .vertical, color: Color.white.opacity(0.28))
-                    .padding(.vertical, size * 0.12)
-                    .offset(x: -12)
-                Spacer()
-                QuadHairline(axis: .vertical, color: Color.white.opacity(0.28))
-                    .padding(.vertical, size * 0.12)
-                    .offset(x: 12)
-            }
-            .frame(width: size, height: size)
-            .allowsHitTesting(false)
-        }
-        .frame(width: size, height: size)
-    }
-}
+// MARK: - Фоновое свечение и кэшированные обложки
 
 struct IOSCoverAmbientGlow: View {
     let url: URL?
     let opacity: Double
+    @State private var uiImage: UIImage?
     @State private var drift = false
 
     var body: some View {
         GeometryReader { geo in
-            if let url, opacity > 0.005 {
-                AsyncImage(url: url) { phase in
-                    if case .success(let image) = phase {
-                        image
-                            .resizable()
-                            .scaledToFill()
-                            .frame(width: geo.size.width * 1.2, height: geo.size.height * 1.2)
-                            .blur(radius: 90)
-                            .saturation(1.35)
-                            .scaleEffect(drift ? 1.16 : 1.02)
-                            .rotationEffect(.degrees(drift ? 14 : 0))
-                            .opacity(opacity)
-                            .animation(.easeInOut(duration: 22).repeatForever(autoreverses: true), value: drift)
-                            .onAppear { drift = true }
-                    }
-                }
-                .frame(width: geo.size.width, height: geo.size.height)
-                .clipped()
+            if let uiImage, opacity > 0.005 {
+                Image(uiImage: uiImage)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: geo.size.width * 1.25, height: geo.size.height * 1.25)
+                    .blur(radius: 95)
+                    .saturation(1.38)
+                    .scaleEffect(drift ? 1.15 : 1.03)
+                    .rotationEffect(.degrees(drift ? 12 : 0))
+                    .opacity(opacity)
+                    .animation(.easeInOut(duration: 20).repeatForever(autoreverses: true), value: drift)
+                    .onAppear { drift = true }
+                    .frame(width: geo.size.width, height: geo.size.height)
+                    .clipped()
             }
         }
         .allowsHitTesting(false)
         .ignoresSafeArea()
+        .task(id: url) {
+            guard let url else {
+                uiImage = nil
+                return
+            }
+            if let hit = QuadImageCache.shared.cachedImage(for: url) {
+                uiImage = hit
+                return
+            }
+            if let loaded = await QuadImageCache.shared.load(url: url) {
+                withAnimation(.easeInOut(duration: 0.5)) {
+                    uiImage = loaded
+                }
+            }
+        }
     }
 }
 
@@ -195,27 +231,52 @@ struct TrackArtworkView: View {
     let size: CGFloat
     var cornerRadius: CGFloat = 8
 
+    @State private var uiImage: UIImage?
+
+    init(url: URL?, size: CGFloat, cornerRadius: CGFloat = 8) {
+        self.url = url
+        self.size = size
+        self.cornerRadius = cornerRadius
+        if let url, let cached = QuadImageCache.shared.cachedImage(for: url) {
+            _uiImage = State(initialValue: cached)
+        } else {
+            _uiImage = State(initialValue: nil)
+        }
+    }
+
     var body: some View {
-        AsyncImage(url: url) { phase in
-            switch phase {
-            case .success(let image):
-                image
+        Group {
+            if let uiImage {
+                Image(uiImage: uiImage)
                     .resizable()
                     .scaledToFill()
                     .frame(width: size, height: size)
                     .clipped()
-            default:
+            } else {
                 ZStack {
-                    QuadPalette.hover
+                    Color(white: 0.11)
                     Image(systemName: "music.note")
-                        .font(.system(size: max(12, size * 0.28), weight: .light))
-                        .foregroundStyle(QuadPalette.muted)
+                        .font(.system(size: max(12, size * 0.26), weight: .light))
+                        .foregroundStyle(Color.white.opacity(0.24))
                 }
                 .frame(width: size, height: size)
             }
         }
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        .task(id: url) {
+            guard let url else {
+                uiImage = nil
+                return
+            }
+            if let hit = QuadImageCache.shared.cachedImage(for: url) {
+                uiImage = hit
+                return
+            }
+            if let loaded = await QuadImageCache.shared.load(url: url) {
+                uiImage = loaded
+            }
+        }
     }
 }
 
@@ -323,7 +384,6 @@ struct IOSTrackRowView: View {
             model.playNext(track: track)
         }
         Button("Волна по этому треку", systemImage: "waveform") {
-            model.selectedTab = .wave
             Task { await model.startWave(from: track) }
         }
         Button(model.isLiked(track) ? "Убрать лайк" : "Мне нравится",
